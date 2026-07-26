@@ -1,0 +1,138 @@
+// prisma/schema.prisma
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  password     String   // Hash this in production
+  name         String
+  phone        String?
+  
+  // Metadata for fraud detection
+  ipAddress    String?
+  userAgent    String?
+  signupDate   DateTime @default(now())
+  
+  orders       Order[]
+  
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  
+  @@index([email])
+  @@index([ipAddress])
+}
+
+model Product {
+  id              String   @id @default(cuid())
+  sku             String   @unique
+  name            String
+  description     String?
+  price           Float
+  totalInventory  Int      // Total units available (immutable)
+  inventoryCount  Int      // Current stock (updated via Redis)
+  
+  flashSaleStart  DateTime? // Flash sale window
+  flashSaleEnd    DateTime?
+  flashSalePrice  Float?    // Discounted price during flash sale
+  
+  // Metadata
+  category        String?
+  imageUrl        String?
+  weight          Float?
+  
+  orders          Order[]
+  inventoryLogs   InventoryLog[]
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  @@index([sku])
+  @@index([flashSaleStart, flashSaleEnd])
+}
+
+model Order {
+  id              String   @id @default(cuid())
+  orderNumber     String   @unique @default(cuid()) // User-facing
+  
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  productId       String
+  product         Product  @relation(fields: [productId], references: [id])
+  
+  quantity        Int
+  price           Float    // Price at time of purchase
+  totalAmount     Float    // quantity * price
+  
+  // Fraud Detection
+  fraudScore      Float?   // 0.0 - 1.0
+  fraudChecked    Boolean  @default(false)
+  fraudStatus     String   @default("pending") // pending, passed, flagged, blocked
+  
+  // Order Status
+  status          String   @default("confirmed") 
+  // confirmed, processing, shipped, delivered, cancelled, refunded
+  
+  // Payment (if integrated)
+  paymentStatus   String   @default("pending")
+  paymentMethod   String?
+  
+  notes           String?
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  @@index([userId])
+  @@index([productId])
+  @@index([status])
+  @@index([fraudStatus])
+  @@index([createdAt])
+}
+
+model InventoryLog {
+  id              String   @id @default(cuid())
+  productId       String
+  product         Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  
+  quantityChange  Int      // Positive for restock, negative for sale
+  reason          String   // "sale", "restock", "correction", "fraud_reversal"
+  
+  reservationId   String?  // Link to original order/reservation
+  metadata        Json?    // Store arbitrary data (user IP, etc.)
+  
+  createdAt       DateTime @default(now())
+  
+  @@index([productId])
+  @@index([reason])
+  @@index([createdAt])
+}
+
+model OrderEvent {
+  id              String   @id @default(cuid())
+  orderId         String?
+  
+  userId          String
+  productId       String
+  quantity        Int
+  price           Float
+  
+  // Metadata
+  ipAddress       String?
+  userAgent       String?
+  timestamp       DateTime @default(now())
+  
+  payload         Json     // Store full event data
+  
+  createdAt       DateTime @default(now())
+  
+  @@index([userId])
+  @@index([productId])
+  @@index([createdAt])
+}
