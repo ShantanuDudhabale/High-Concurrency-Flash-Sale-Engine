@@ -7,6 +7,8 @@ import { errorHandler } from '../middleware/error-handler';
 import authRoutes from './routes/auth.routes';
 import productRoutes from './routes/product.routes';
 import orderRoutes from './routes/order.routes';
+import purchaseRoutes from './routes/purchase.routes';
+import { initRedis } from '../config/redis';
 
 const app = express();
 
@@ -25,6 +27,7 @@ app.get('/health', (req: Request, res: Response) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/orders', orderRoutes);
+app.use('/api/purchases', purchaseRoutes);
 
 // 404 handler
 app.use((req: Request, res: Response) => {
@@ -34,9 +37,17 @@ app.use((req: Request, res: Response) => {
 // Error handler (must be last)
 app.use(errorHandler);
 
-const PORT = config.node.port;
+const startServer = async (): Promise<void> => {
+  await initRedis();
 
-app.listen(PORT, () => {
-  console.log(`🚀 API Server running on http://localhost:${PORT}`);
-  console.log(`📊 Health check: http://localhost:${PORT}/health`);
+  const PORT = config.node.port;
+  app.listen(PORT, () => {
+    console.log(`🚀 API Server running on http://localhost:${PORT}`);
+    console.log(`📊 Health check: http://localhost:${PORT}/health`);
+  });
+};
+
+startServer().catch((error) => {
+  console.error('❌ Failed to start API server:', error);
+  process.exit(1);
 });
