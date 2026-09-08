@@ -9,6 +9,7 @@ import productRoutes from './routes/product.routes';
 import orderRoutes from './routes/order.routes';
 import purchaseRoutes from './routes/purchase.routes';
 import { initRedis } from '../config/redis';
+import queueRoutes from './routes/queue.routes';
 
 const app = express();
 
@@ -28,6 +29,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/purchases', purchaseRoutes);
+app.use('/api/queue', queueRoutes);
 
 // 404 handler
 app.use((req: Request, res: Response) => {

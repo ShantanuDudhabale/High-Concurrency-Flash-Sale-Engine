@@ -55,7 +55,7 @@ exports.buyProduct = (0, error_handler_1.asyncHandler)(async (req, res) => {
         if (error instanceof error_handler_1.AppError) {
             throw error;
         }
-        throw new error_handler_1.AppError(500, 'Lock acquisition failed');
+        throw new error_handler_1.AppError(409, 'Unable to acquire inventory lock. Please try again.');
     }
     // If we reach here, inventory was successfully reserved
     // Now push the order event to the queue (fire and forget)

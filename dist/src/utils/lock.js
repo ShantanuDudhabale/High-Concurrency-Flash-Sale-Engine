@@ -37,7 +37,7 @@ exports.releaseLock = releaseLock;
 /**
  * Attempt to acquire a lock with retries
  */
-const acquireLockWithRetry = async (lockKey, maxRetries = 5, retryDelayMs = 100) => {
+const acquireLockWithRetry = async (lockKey, maxRetries = 20, retryDelayMs = 50) => {
     const lockValue = (0, crypto_1.randomUUID)();
     for (let i = 0; i < maxRetries; i++) {
         const acquired = await (0, exports.acquireLock)(lockKey, lockValue);
@@ -54,7 +54,7 @@ exports.acquireLockWithRetry = acquireLockWithRetry;
 /**
  * Execute function under lock
  */
-const withLock = async (lockKey, fn, maxRetries = 5) => {
+const withLock = async (lockKey, fn, maxRetries = 20) => {
     const lockValue = await (0, exports.acquireLockWithRetry)(lockKey, maxRetries);
     if (!lockValue) {
         throw new Error(`Failed to acquire lock for ${lockKey}`);

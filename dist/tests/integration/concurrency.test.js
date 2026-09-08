@@ -39,12 +39,20 @@ describe('Concurrency Tests', () => {
             .catch((err) => ({
             status: err.response?.status,
             message: err.response?.data?.error?.message,
+            data: err.response?.data,
         })));
         const responses = await Promise.all(concurrentRequests);
         // Count successful purchases (202)
         const successCount = responses.filter((r) => r.status === 202).length;
         const failedCount = responses.filter((r) => r.status === 409).length;
         console.log(`✅ Successful: ${successCount}, ❌ Failed: ${failedCount}`);
+        console.log('Status codes:', responses.reduce((acc, r) => {
+            acc[r.status] = (acc[r.status] || 0) + 1;
+            return acc;
+        }, {}));
+        console.log('500 errors:', responses
+            .filter((r) => r.status === 500)
+            .slice(0, 5));
         // Exactly 10 should succeed, rest should fail
         expect(successCount).toBeLessThanOrEqual(10);
         expect(successCount + failedCount).toBe(100);
