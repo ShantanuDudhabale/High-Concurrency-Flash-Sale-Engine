@@ -10,6 +10,7 @@ import orderRoutes from './routes/order.routes';
 import purchaseRoutes from './routes/purchase.routes';
 import { initRedis } from '../config/redis';
 import queueRoutes from './routes/queue.routes';
+import { getFraudReport, getSystemHealth } from './controllers/monitoring.controller';
 
 const app = express();
 
@@ -30,6 +31,8 @@ app.use('/api/products', productRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/purchases', purchaseRoutes);
 app.use('/api/queue', queueRoutes);
+app.get('/api/monitoring/fraud-report', getFraudReport);
+app.get('/api/monitoring/health', getSystemHealth);
 
 // 404 handler
 app.use((req: Request, res: Response) => {

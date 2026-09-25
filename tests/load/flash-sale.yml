@@ -1,1 +1,52 @@
+config:
+  target: "http://localhost:3000/api"
+  phases:
+    - duration: 10
+      arrivalRate: 1000
+      name: "Ramp up: 1k users/sec"
+    - duration: 10
+      arrivalRate: 1000
+      name: "Sustained: 1k users/sec for 10s"
+    - duration: 5
+      arrivalRate: 0
+      name: "Ramp down"
 
+  processor: "./tests/load/processor.js"
+  variables:
+    productId: null
+    userId: null
+    eventId: null
+  defaultTimeout: 10000
+
+scenarios:
+  - name: "Flash Sale Scenario"
+    flow:
+      # Step 1: Get product (for reference)
+      - get:
+          url: "/products?skip=0&take=1"
+          capture:
+            json: "$.data[0].id"
+            as: "productId"
+
+      # Step 2: Register/login (cached user)
+      - function: "getUserId"
+
+      # Step 3: Attempt purchase
+      - post:
+          url: "/purchases/buy"
+          json:
+            userId: "{{ userId }}"
+            productId: "{{ productId }}"
+            quantity: 1
+          expect:
+            - statusCode: [202, 409] # Accept or inventory full
+          capture:
+            json: "$.data.eventId"
+            as: "eventId"
+
+      # Step 4: Check order status (optional follow-up)
+      - think: 500  # Wait 500ms before polling
+      - get:
+          url: "/purchases/status/{{ eventId }}"
+          expect:
+            - statusCode: [200] 

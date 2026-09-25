@@ -15,6 +15,7 @@ const order_routes_1 = __importDefault(require("./routes/order.routes"));
 const purchase_routes_1 = __importDefault(require("./routes/purchase.routes"));
 const redis_1 = require("../config/redis");
 const queue_routes_1 = __importDefault(require("./routes/queue.routes"));
+const monitoring_controller_1 = require("./controllers/monitoring.controller");
 const app = (0, express_1.default)();
 // Middleware
 app.use((0, helmet_1.default)());
@@ -31,6 +32,8 @@ app.use('/api/products', product_routes_1.default);
 app.use('/api/orders', order_routes_1.default);
 app.use('/api/purchases', purchase_routes_1.default);
 app.use('/api/queue', queue_routes_1.default);
+app.get('/api/monitoring/fraud-report', monitoring_controller_1.getFraudReport);
+app.get('/api/monitoring/health', monitoring_controller_1.getSystemHealth);
 // 404 handler
 app.use((req, res) => {
     res.status(404).json({ error: 'Route not found' });

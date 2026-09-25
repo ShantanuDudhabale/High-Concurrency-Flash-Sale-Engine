@@ -1,1 +1,27 @@
+config:
+  target: "http://localhost:3000/api"
+  phases:
+    - duration: 5
+      arrivalRate: 500
+    - duration: 5
+      arrivalRate: 1000
+    - duration: 5
+      arrivalRate: 2000
+    - duration: 5
+      arrivalRate: 5000
+    - duration: 10
+      arrivalRate: 10000
+    - duration: 5
+      arrivalRate: 0
 
+scenarios:
+  - name: "Stress Test"
+    flow:
+      - post:
+          url: "/purchases/buy"
+          json:
+            userId: "{{ $randomString(20) }}"
+            productId: "{{ productId }}"
+            quantity: 1
+          expect:
+            - statusCode: [202, 409]

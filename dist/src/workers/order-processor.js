@@ -5,6 +5,7 @@ const bullmq_1 = require("bullmq");
 const client_1 = require("@prisma/client");
 const redis_1 = require("../config/redis");
 const queue_1 = require("../config/queue");
+const fraud_api_1 = require("../utils/fraud-api");
 const prisma = new client_1.PrismaClient();
 const redis = (0, redis_1.getRedis)();
 /**
@@ -134,55 +135,39 @@ const setupFraudWorker = async () => {
         console.log(`\n🔍 Checking fraud for order: ${job.data.orderId}`);
         try {
             const { orderId, userId, ipAddress, userAgent, amount } = job.data;
-            // Fetch order from DB
             const order = await prisma.order.findUnique({ where: { id: orderId } });
             if (!order) {
-                throw new Error('Order not found for fraud check');
+                throw new Error('Order not found');
             }
-            // Call AI fraud detection API (we'll stub this)
-            let fraudScore = 0;
-            try {
-                fraudScore = await checkFraudWithAI({
-                    userId,
-                    ipAddress,
-                    userAgent,
-                    amount,
-                    orderId,
-                });
-            }
-            catch (apiError) {
-                console.warn('⚠️ Fraud API unavailable, using fallback score');
-                // Fallback: basic heuristic
-                fraudScore = Math.random() * 0.5; // 0-50% chance
-            }
-            console.log(`   Fraud Score: ${fraudScore.toFixed(3)}`);
-            // Update order with fraud score
+            // Call AI fraud detection
+            const { score, reasoning } = await (0, fraud_api_1.checkFraudWithOpenAI)({
+                userId,
+                orderId,
+                amount,
+                ipAddress,
+                userAgent,
+            });
+            console.log(`   Score: ${score.toFixed(3)} - ${reasoning}`);
+            const fraudStatus = score > 0.8 ? 'flagged' : 'passed';
             await prisma.order.update({
                 where: { id: orderId },
                 data: {
-                    fraudScore,
+                    fraudScore: score,
                     fraudChecked: true,
-                    fraudStatus: fraudScore > 0.8 ? 'flagged' : 'passed',
+                    fraudStatus,
+                    status: score > 0.8 ? 'cancelled' : 'confirmed',
                 },
             });
-            // If high fraud risk, move to DLQ
-            if (fraudScore > 0.8) {
-                console.warn(`⚠️ HIGH FRAUD RISK (${fraudScore.toFixed(3)}), moving to DLQ`);
+            if (score > 0.8) {
+                console.warn(`⚠️ HIGH FRAUD RISK, moving to DLQ`);
                 await dlq.add('high-fraud-risk', {
                     orderId,
-                    fraudScore,
+                    fraudScore: score,
+                    reasoning,
                     ...job.data,
                 });
-                // Update order status
-                await prisma.order.update({
-                    where: { id: orderId },
-                    data: { status: 'cancelled', fraudStatus: 'blocked' },
-                });
             }
-            else {
-                console.log(`✅ Fraud check passed for order: ${orderId}`);
-            }
-            return { orderId, fraudScore, status: fraudScore > 0.8 ? 'blocked' : 'passed' };
+            return { orderId, fraudScore: score, status: fraudStatus };
         }
         catch (error) {
             console.error(`❌ Fraud check error:`, error);
@@ -190,15 +175,8 @@ const setupFraudWorker = async () => {
         }
     }, {
         connection: redis,
-        concurrency: 5,
+        concurrency: 3,
     });
-    worker.on('completed', (job) => {
-        console.log(`✅ Fraud check completed: ${job.id}`);
-    });
-    worker.on('failed', (job, err) => {
-        console.error(`❌ Fraud check failed: ${job?.id}`);
-    });
-    console.log('🔍 Fraud detection worker started...');
     return worker;
 };
 exports.setupFraudWorker = setupFraudWorker;
