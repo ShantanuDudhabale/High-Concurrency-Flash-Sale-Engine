@@ -1,1 +1,59 @@
-.
+# =========================
+# Build Stage
+# =========================
+FROM node:20-alpine AS builder
+
+WORKDIR /app
+
+# Copy package files
+COPY package*.json ./
+
+# Install all dependencies
+RUN npm ci
+
+# Copy source code
+COPY . .
+
+# Copy Prisma schema
+COPY prisma ./prisma/
+
+# Generate Prisma Client
+RUN npx prisma generate
+
+# Build TypeScript
+RUN npm run build
+
+
+# =========================
+# Runtime Stage
+# =========================
+FROM node:20-alpine
+
+WORKDIR /app
+
+# Install dumb-init
+RUN apk add --no-cache dumb-init
+
+# Copy dependencies
+COPY --from=builder /app/node_modules ./node_modules
+
+# Copy compiled code
+COPY --from=builder /app/dist ./dist
+
+# Copy Prisma
+COPY --from=builder /app/prisma ./prisma
+
+# Copy package files
+COPY package*.json ./
+
+# Create non-root user
+RUN addgroup -g 1001 -S nodejs && \
+    adduser -S nodejs -u 1001
+
+USER nodejs
+
+# Signal handling
+ENTRYPOINT ["dumb-init", "--"]
+
+# Start worker
+CMD ["node", "dist/src/workers/order-processor.js"]

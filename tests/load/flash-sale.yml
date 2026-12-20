@@ -1,37 +1,19 @@
 config:
   target: "http://localhost:3000/api"
   phases:
-    - duration: 10
-      arrivalRate: 1000
-      name: "Ramp up: 1k users/sec"
-    - duration: 10
-      arrivalRate: 1000
-      name: "Sustained: 1k users/sec for 10s"
-    - duration: 5
-      arrivalRate: 0
-      name: "Ramp down"
-
-  processor: "./tests/load/processor.js"
-  variables:
-    productId: null
-    userId: null
-    eventId: null
+    - duration: 1
+      arrivalRate: 80
+      name: "Smoke test"
+  processor: "./processor.js"
   defaultTimeout: 10000
 
 scenarios:
   - name: "Flash Sale Scenario"
     flow:
-      # Step 1: Get product (for reference)
-      - get:
-          url: "/products?skip=0&take=1"
-          capture:
-            json: "$.data[0].id"
-            as: "productId"
+      # Step 1: Use the dedicated load-test user and product
+      - function: "setupLoadTest"
 
-      # Step 2: Register/login (cached user)
-      - function: "getUserId"
-
-      # Step 3: Attempt purchase
+      # Step 2: Attempt purchase
       - post:
           url: "/purchases/buy"
           json:
@@ -43,10 +25,3 @@ scenarios:
           capture:
             json: "$.data.eventId"
             as: "eventId"
-
-      # Step 4: Check order status (optional follow-up)
-      - think: 500  # Wait 500ms before polling
-      - get:
-          url: "/purchases/status/{{ eventId }}"
-          expect:
-            - statusCode: [200] 

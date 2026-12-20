@@ -9,6 +9,11 @@ import productRoutes from './routes/product.routes';
 import orderRoutes from './routes/order.routes';
 import purchaseRoutes from './routes/purchase.routes';
 import { initRedis } from '../config/redis';
+import {
+  initializeOrderQueue,
+  initializeFraudQueue,
+  initializeDLQ,
+} from '../config/queue';
 import queueRoutes from './routes/queue.routes';
 import { getFraudReport, getSystemHealth } from './controllers/monitoring.controller';
 
@@ -44,6 +49,10 @@ app.use(errorHandler);
 
 const startServer = async (): Promise<void> => {
   await initRedis();
+
+  await initializeOrderQueue();
+  await initializeFraudQueue();
+  await initializeDLQ();
 
   const PORT = config.node.port;
   app.listen(PORT, () => {

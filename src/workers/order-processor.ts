@@ -1,13 +1,12 @@
 import { Worker, Job, Queue } from 'bullmq';
-import { Prisma, PrismaClient } from '@prisma/client';
-import { getRedis } from '../config/redis';
+import { PrismaClient } from '@prisma/client';
+import { initRedis, getRedis } from '../config/redis';
 import { initializeOrderQueue, initializeFraudQueue, initializeDLQ } from '../config/queue';
-import { syncInventoryToDatabase } from '../utils/inventory-cache';
 import axios from 'axios';
 import { checkFraudWithOpenAI } from '../utils/fraud-api';
 
 const prisma = new PrismaClient();
-const redis = getRedis();
+let redis: ReturnType<typeof getRedis>;
 
 interface OrderJobData {
   eventId: string;
@@ -25,6 +24,8 @@ interface OrderJobData {
  * This listens to the 'orders' queue and processes jobs
  */
 export const setupOrderWorker = async () => {
+  await initRedis();
+  redis = getRedis();
   const orderQueue = await initializeOrderQueue();
   const fraudQueue = await initializeFraudQueue();
 
@@ -52,7 +53,16 @@ export const setupOrderWorker = async () => {
             price,
             ipAddress,
             userAgent,
-            payload: job.data as unknown as Prisma.InputJsonValue,
+            payload: {
+            eventId,
+            userId,
+            productId,
+            quantity,
+            price,
+            ipAddress: ipAddress ?? null,
+            userAgent: userAgent ?? null,
+            timestamp,
+          },
           },
         });
         console.log(`✅ Created order event: ${eventId}`);
@@ -68,26 +78,53 @@ export const setupOrderWorker = async () => {
         throw new Error('User or Product not found - abandoning order');
       }
 
-      // Step 3: Create the order in database
-      const order = await prisma.order.create({
-        data: {
-          userId,
-          productId,
-          quantity,
-          price,
-          totalAmount: price * quantity,
-          status: 'processing',
-          paymentStatus: 'completed',
-        },
-      });
+      // Step 3: Create the order, decrement DB inventory, and log the change atomically
+      let order = orderEvent.orderId
+        ? await prisma.order.findUnique({ where: { id: orderEvent.orderId } })
+        : null;
 
-      console.log(`✅ Created order: ${order.id}`);
+      if (!order) {
+        order = await prisma.$transaction(async (tx) => {
+          const createdOrder = await tx.order.create({
+            data: {
+              userId,
+              productId,
+              quantity,
+              price,
+              totalAmount: price * quantity,
+              status: 'processing',
+              paymentStatus: 'completed',
+            },
+          });
 
-      // Step 4: Update order event with order ID
-      await prisma.orderEvent.update({
-        where: { id: eventId },
-        data: { orderId: order.id },
-      });
+          await tx.product.update({
+            where: { id: productId },
+            data: { inventoryCount: { decrement: quantity } },
+          });
+
+          await tx.inventoryLog.create({
+            data: {
+              productId,
+              quantityChange: -quantity,
+              reason: 'sale',
+              reservationId: eventId,
+              metadata: {
+                orderId: createdOrder.id,
+                userId,
+              },
+            },
+          });
+
+          await tx.orderEvent.update({
+            where: { id: eventId },
+            data: { orderId: createdOrder.id },
+          });
+
+          return createdOrder;
+        });
+
+        console.log(`✅ Created order: ${order.id} & decremented DB inventory by ${quantity}`);
+      }
 
       // Step 5: Queue fraud check
       await fraudQueue.add('check-fraud', {
@@ -136,7 +173,7 @@ export const setupOrderWorker = async () => {
     }
   },
   {
-    connection: redis as any,
+    connection: redis.duplicate({ maxRetriesPerRequest: null }) as any,
     concurrency: 10,
     maxStalledCount: 2,
     stalledInterval: 5000,
@@ -217,7 +254,7 @@ export const setupFraudWorker = async () => {
       throw error;
     }
   }, {
-    connection: redis as any,
+    connection: redis.duplicate({ maxRetriesPerRequest: null }) as any,
     concurrency: 3,
   });
 
@@ -279,7 +316,7 @@ export const setupDLQWorker = async () => {
     return { processed: true, dlqId: job.id };
   },
   {
-    connection: redis as any,
+    connection: redis.duplicate({ maxRetriesPerRequest: null }) as any,
     concurrency: 2,
   }
 );

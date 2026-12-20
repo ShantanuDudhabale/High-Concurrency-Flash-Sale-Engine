@@ -1,11 +1,66 @@
-FROM node:20-alpine
+# =========================
+# Build Stage
+# =========================
+FROM node:20-alpine AS builder
 
 WORKDIR /app
 
-COPY package.json package-lock.json ./
-RUN npm install
+# Copy package files
+COPY package*.json ./
 
+# Install ALL dependencies
+# We need devDependencies such as TypeScript to build the project
+RUN npm ci
+
+# Copy source code
 COPY . .
 
-CMD ["node", "dist/api/server.js"]
+# Copy Prisma schema
+COPY prisma ./prisma/
 
+# Generate Prisma Client
+RUN npx prisma generate
+
+# Build TypeScript
+RUN npm run build
+
+
+# =========================
+# Runtime Stage
+# =========================
+FROM node:22-alpine
+
+WORKDIR /app
+
+# Install dumb-init and curl
+RUN apk add --no-cache dumb-init curl
+
+# Copy production dependencies
+COPY --from=builder /app/node_modules ./node_modules
+
+# Copy compiled application
+COPY --from=builder /app/dist ./dist
+
+# Copy Prisma files
+COPY --from=builder /app/prisma ./prisma
+
+# Copy package.json
+COPY package*.json ./
+
+# Create non-root user
+RUN addgroup -g 1001 -S nodejs && \
+    adduser -S nodejs -u 1001
+
+USER nodejs
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
+    CMD curl -f http://localhost:3000/health || exit 1
+
+# Handle signals correctly
+ENTRYPOINT ["dumb-init", "--"]
+
+# Start API
+CMD ["node", "dist/src/api/server.js"]
+
+EXPOSE 3000

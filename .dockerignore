@@ -1,0 +1,16 @@
+node_modules
+npm-debug.log
+dist
+.git
+.gitignore
+logs
+*.log
+.env
+.env.*
+coverage
+.DS_Store
+.vscode
+.idea
+tests
+README.md
+*.md

@@ -1,27 +1,20 @@
-// Shared user pool
-const users = [];
-const maxUsers = 1000;
-let userCounter = 0;
+const fs = require('fs');
+const path = require('path');
+
+const LOAD_TEST_CONFIG_PATH = path.join(__dirname, '.load-test.json');
 
 module.exports = {
-  setup: function(context, ee, next) {
-    console.log("📊 Setting up load test...");
-    // Pre-generate user IDs
-    for (let i = 0; i < maxUsers; i++) {
-      users.push(`load-test-user-${i}`);
-    }
-    return next();
+  setupLoadTest: function(context, events, done) {
+    const config = JSON.parse(fs.readFileSync(LOAD_TEST_CONFIG_PATH, 'utf8'));
+    context.vars.userId = config.userId;
+    context.vars.productId = config.productId;
+    context.vars.expectedInventory = config.inventory;
+    return done();
   },
-
-  getUserId: function(requestParams, context, ee, next) {
-    // Distribute load across pool
-    context.vars.userId = users[userCounter % maxUsers];
-    userCounter++;
-    return next();
-  },
-
-  cleanup: function(context, ee, next) {
-    console.log("✅ Load test completed");
-    return next();
+  getUserId: function(context, events, done) {
+    const config = JSON.parse(fs.readFileSync(LOAD_TEST_CONFIG_PATH, 'utf8'));
+    context.vars.userId = config.userId;
+    context.vars.productId = config.productId;
+    return done();
   },
 };
