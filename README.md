@@ -31,7 +31,7 @@ Node.js · Express.js · TypeScript · Redis · BullMQ · PostgreSQL · Prisma �
 ## Getting Started
 
 ```bash
-git clone YOUR_GITHUB_REPOSITORY_URL
+git clone https://github.com/ShantanuDudhabale/High-Concurrency-Flash-Sale-Engine
 cd flash-sale-engine
 docker compose up --build -d
 docker compose exec api npx prisma migrate deploy
